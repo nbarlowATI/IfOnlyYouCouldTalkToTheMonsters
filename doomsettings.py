@@ -124,6 +124,11 @@ WEAPON_Y_OFFSETS = {
 # Weapons that fire continuously while mouse button is held
 AUTO_FIRE_WEAPONS = {'chaingun'}
 
+# Weapons whose muzzle flash is drawn over the idle (GA0) frame, with the
+# recoil/reload frames played from the start only after the flash ends.
+# (In Doom the shotgun fires pointing forward, then pumps.)
+FLASH_OVER_IDLE_WEAPONS = {'shotgun'}
+
 NPC_WALK_SPEED = 0.075           # world units per ms
 NPC_PATROL_TURN_INTERVAL = 3000  # ms between random direction changes
 NPC_CHASE_RADIUS = 600           # world units; NPC chases player within this range

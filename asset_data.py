@@ -181,9 +181,17 @@ class AssetData:
         idx1 = self.get_lump_index(start_marker) + 1
         idx2 = self.get_lump_index(end_marker)
         lumps_info = self.reader.directory[idx1:idx2]
-        sprites = {
-            lump['lump_name'] : Patch(self, lump['lump_name']).image for lump in lumps_info
-        }
+        sprites = {}
+        # (left_offset, top_offset) from each patch header, in unscaled Doom pixels.
+        # Doom positions a sprite with its top-left at (-left_offset, -top_offset)
+        # relative to its anchor, so frames of an animation line up with each other.
+        self.sprite_offsets = {}
+        for lump in lumps_info:
+            patch = Patch(self, lump['lump_name'])
+            sprites[lump['lump_name']] = patch.image
+            header = getattr(patch, 'header', None)
+            if header is not None:
+                self.sprite_offsets[lump['lump_name']] = (header.left_offset, header.top_offset)
         return sprites
     
     def get_doomguy(self, start_marker="STFST01", end_marker="STFDEAD0"):

@@ -1,9 +1,10 @@
 from collections import deque
 import math
 import pygame as pg
-from doomsettings import (SOUNDS, H_WIDTH, HEIGHT, PLAYER_STEP_FREQUENCY,
+from doomsettings import (SOUNDS, H_WIDTH, HEIGHT, SCALE, PLAYER_STEP_FREQUENCY,
                            WEAPON_BOB_X_AMPLITUDE, WEAPON_BOB_Y_AMPLITUDE,
-                           WEAPON_Y_OFFSETS, WEAPON_AMMO_TYPE, AUTO_FIRE_WEAPONS)
+                           WEAPON_Y_OFFSETS, WEAPON_AMMO_TYPE, AUTO_FIRE_WEAPONS,
+                           FLASH_OVER_IDLE_WEAPONS)
 from sounds import SoundEffect
 
 class Weapon:
@@ -38,6 +39,7 @@ class Weapon:
         self.x_bob_offset = 0
         self.y_bob_offset = 0
         self.pos = (0,0)
+        self.positions = []
         self.current_sprite_names = ["PISGA0"]
         self.current_sprites = []
 
@@ -56,33 +58,58 @@ class Weapon:
 
 
     def set_sprite_position(self):
+        """
+        Work out where to draw each image in current_sprites.
+
+        The weapon's idle frame (e.g. PISGA0) is centred horizontally and sits on
+        top of the status bar. Every other image (recoil frames, muzzle flash) is
+        placed relative to the idle frame using the difference between its WAD
+        patch offsets and the idle frame's, which is how Doom lines them up.
+        """
         if len(self.current_sprites) == 0:
             return
-        x_pos = H_WIDTH - self.current_sprites[0].get_width() //2 + self.x_bob_offset
-        y_pos = (HEIGHT - self.current_sprites[0].get_height()
-                 - self.engine.view_renderer.status_bar.get_height()
-                 + self.y_bob_offset
-                 + self.engine.player.weapon_y_offset
-                 + WEAPON_Y_OFFSETS.get(self.current_weapon, 0))
-        self.pos = (x_pos, y_pos)
+        sprites = self.engine.view_renderer.sprites
+        offsets = self.engine.view_renderer.asset_data.sprite_offsets
+        idle_name = f"{self.sprite_bases[self.current_weapon]}GA0"
+        idle_img = sprites[idle_name]
+        idle_left, idle_top = offsets.get(idle_name, (0, 0))
+
+        idle_x = H_WIDTH - idle_img.get_width() // 2 + self.x_bob_offset
+        idle_y = (HEIGHT - idle_img.get_height()
+                  - self.engine.view_renderer.status_bar.get_height()
+                  + self.y_bob_offset
+                  + self.engine.player.weapon_y_offset
+                  + WEAPON_Y_OFFSETS.get(self.current_weapon, 0))
+
+        self.positions = []
+        for name in self.current_sprite_names:
+            left, top = offsets.get(name, (idle_left, idle_top))
+            self.positions.append((idle_x + (idle_left - left) * SCALE,
+                                   idle_y + (idle_top - top) * SCALE))
+        self.pos = self.positions[0]
 
     def set_current_sprite(self):
         if not self.shooting and not self.reloading:
             sprite_name = f"{self.sprite_bases[self.current_weapon]}GA0"
-            self.current_sprites = [self.engine.view_renderer.sprites[sprite_name]]
+            self.set_sprites([sprite_name])
         if self.shooting:
             flash_sprites = self.muzzle_flash_sprites[self.current_weapon]
+            flash_over_idle = self.current_weapon in FLASH_OVER_IDLE_WEAPONS
             if self.frame_counter >= len(flash_sprites):
                 self.shooting = False
                 self.reloading = True
+                if flash_over_idle:
+                    # recoil frames weren't shown during the flash, so play them all
+                    self.frame_counter = 0
+            elif flash_over_idle:
+                base_sprite_name = f"{self.sprite_bases[self.current_weapon]}GA0"
+                flash_sprite_name = flash_sprites[self.frame_counter]
+                self.set_sprites([base_sprite_name, flash_sprite_name])
             else:
                 wsp = self.weapon_sprites[self.current_weapon]
                 base_sprite_name = wsp[self.frame_counter % max(1, len(wsp))]
                 flash_sprite_name = flash_sprites[self.frame_counter]
-                self.current_sprites = [
-                    self.engine.view_renderer.sprites[base_sprite_name],
-                    self.engine.view_renderer.sprites[flash_sprite_name]
-                ]
+                self.set_sprites([base_sprite_name, flash_sprite_name])
         if self.reloading:
             wsp = self.weapon_sprites[self.current_weapon]
             if self.frame_counter >= len(wsp):
@@ -90,9 +117,12 @@ class Weapon:
                 self.frame_counter = 0
             else:
                 base_sprite_name = wsp[self.frame_counter]
-                self.current_sprites = [
-                    self.engine.view_renderer.sprites[base_sprite_name],
-                ]
+                self.set_sprites([base_sprite_name])
+
+    def set_sprites(self, names):
+        """Set the images to draw this frame (weapon first, then any muzzle flash)."""
+        self.current_sprite_names = names
+        self.current_sprites = [self.engine.view_renderer.sprites[n] for n in names]
 
     def play_sound(self):
         current_weapon = self.engine.player.current_weapon

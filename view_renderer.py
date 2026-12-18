@@ -137,8 +137,11 @@ class ViewRenderer:
         # x_pos = H_WIDTH - img.get_width() //2
         # y_pos = HEIGHT - img.get_height() - self.status_bar.get_height()+self.player.weapon_y_offset
         # pos = (x_pos, y_pos)
-        pos = self.engine.weapon.pos
-        for img in imgs:
+        # each image (weapon frame, muzzle flash) has its own position,
+        # derived from its WAD patch offsets - see Weapon.set_sprite_position
+        positions = self.engine.weapon.positions
+        for i, img in enumerate(imgs):
+            pos = positions[i] if i < len(positions) else self.engine.weapon.pos
             self.screen.blit(img, pos)
 
     # draw the status bar at the bottom of the screen
